@@ -1,0 +1,63 @@
+
+name: Build NL Addon
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Extract source ZIP
+        run: |
+          mkdir -p source
+          unzip -o nl-addon-v45-src.zip -d source
+          find source -maxdepth 4 -type f | head -100
+
+      - name: Locate Gradle project
+        run: |
+          FILE=$(find source -type f \( \
+            -name build.gradle -o \
+            -name build.gradle.kts \
+          \) | head -1)
+
+          if [ -z "$FILE" ]; then
+            echo "Gradle project not found in ZIP"
+            exit 1
+          fi
+
+          echo "Found: $FILE"
+          echo "PROJECT_DIR=$(dirname "$FILE")" >> "$GITHUB_ENV"
+
+      - name: Build JAR
+        run: |
+          cd "$PROJECT_DIR"
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew clean build
+          else
+            echo "Gradle wrapper missing"
+            exit 1
+          fi
+
+      - name: Upload JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: nl-addon-v45
+          path: source/**/build/libs/*.jar
+          if-no-files-found: error
